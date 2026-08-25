@@ -2079,6 +2079,69 @@ func TestDynamicVariablesShouldRunOnTheTaskDir(t *testing.T) {
 	})
 }
 
+func TestDynamicVariablesRunWithStaticDir(t *testing.T) {
+	t.Parallel()
+
+	const expected = "fubar"
+	const dir = "testdata/dir/dynamic_var_on_parent_dir/"
+	const toBeCreated = dir + "somefolder"
+	var out bytes.Buffer
+	e := task.NewExecutor(
+		task.WithDir(dir),
+		task.WithStdout(&out),
+		task.WithStderr(&out),
+		task.WithSilent(true),
+	)
+
+	// Ensure that the directory to be created doesn't actually exist.
+	_ = os.RemoveAll(toBeCreated)
+	if _, err := os.Stat(toBeCreated); err == nil {
+		t.Errorf("Directory should not exist: %v", err)
+	}
+	require.NoError(t, e.Setup())
+	require.NoError(t, e.Run(t.Context(), &task.Call{Task: "default"}))
+
+	// Normalize path separators for cross-platform compatibility (Windows uses backslashes)
+	normalized := normalizePathSeparators(out.String())
+	got := strings.TrimSuffix(normalized, "\n")
+	assert.Equal(t, expected, got, "Mismatch message from parent dir")
+
+	// Clean-up after ourselves only if no error.
+	_ = os.RemoveAll(toBeCreated)
+}
+
+func TestTemplatedDirDoesNotCreateStrayDirs(t *testing.T) {
+	t.Parallel()
+
+	const dir = "testdata/dir/dynamic_var_templated_dir/"
+	var out bytes.Buffer
+	e := task.NewExecutor(
+		task.WithDir(dir),
+		task.WithStdout(&out),
+		task.WithStderr(&out),
+	)
+
+	// Ensure that the directory tree to be created doesn't actually exist.
+	_ = os.RemoveAll(filepath.Join(dir, "releases"))
+	require.NoError(t, e.Setup())
+	require.NoError(t, e.Run(t.Context(), &task.Call{Task: "default"}))
+
+	// The task should have run inside the fully resolved directory...
+	resolved := filepath.Join(dir, "releases", "v1.2.3", "artifacts")
+	info, err := os.Stat(resolved)
+	require.NoError(t, err, "resolved directory should exist")
+	assert.True(t, info.IsDir())
+
+	// ...and the fast-compiled (unresolved) directory must not have been
+	// created prematurely.
+	stray := filepath.Join(dir, "releases", "artifacts")
+	_, err = os.Stat(stray)
+	assert.True(t, os.IsNotExist(err), "stray directory %q should not exist", stray)
+
+	// Clean-up after ourselves only if no error.
+	_ = os.RemoveAll(filepath.Join(dir, "releases"))
+}
+
 func TestDisplaysErrorOnVersion1Schema(t *testing.T) {
 	t.Parallel()
 

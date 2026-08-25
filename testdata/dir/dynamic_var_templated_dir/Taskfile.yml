@@ -1,0 +1,11 @@
+version: '3'
+silent: true
+
+tasks:
+  default:
+    dir: 'releases/{{.VERSION}}/artifacts'
+    cmds:
+      - pwd
+    vars:
+      VERSION:
+        sh: echo v1.2.3

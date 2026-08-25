@@ -147,6 +147,23 @@ func (e *Executor) RunTask(ctx context.Context, call *Call) error {
 		return nil
 	}
 
+	// If the task's directory is statically defined (contains no templates),
+	// we can create it before compiling the task. This allows dynamically
+	// evaluated variables to run commands that rely on the directory
+	// existing (e.g. reading files relative to it).
+	// See https://github.com/go-task/task/issues/1001.
+	// Tasks with templated directories are handled by the later creation
+	// inside startExecution, once the templates are fully resolved.
+	origTask, err := e.GetTask(call)
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(origTask.Dir, "{{") {
+		if err := e.mkdir(t); err != nil {
+			e.Logger.Errf(logger.Red, "task: cannot make directory %q: %v\n", t.Dir, err)
+		}
+	}
+
 	// Check required vars early (before template compilation) if we can't prompt.
 	// This gives a clear "missing required variables" error instead of a template error.
 	if !e.canPrompt() {
